@@ -4,6 +4,7 @@
 
 - Fix `NullPointerException` in `ClassReferenceFixer` when a Kotlin metadata reference left unresolved by an incomplete class pool is dereferenced.
 - `MethodCreator` will now throw a `RuntimeException` when trying to override a final method from a library class.
+- `ClassReferenceInitializer` now initializes the class references of enum constants that are used as labels in a pattern matching switch, so the switch keeps working when the enum classes are renamed.
 
 ## Version 9.4.1
 

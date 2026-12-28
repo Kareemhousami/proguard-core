@@ -60,6 +60,9 @@ public class ClassConstants {
   public static final String TYPE_JAVA_LANG_INVOKE_METHOD_TYPE = "Ljava/lang/invoke/MethodType;";
   public static final String NAME_JAVA_LANG_INVOKE_STRING_CONCAT_FACTORY =
       "java/lang/invoke/StringConcatFactory";
+  public static final String NAME_JAVA_LANG_INVOKE_CONSTANT_BOOTSTRAPS =
+      "java/lang/invoke/ConstantBootstraps";
+  public static final String NAME_JAVA_LANG_CONSTANT_CLASS_DESC = "java/lang/constant/ClassDesc";
   public static final String NAME_JAVA_LANG_VOID = "java/lang/Void";
   public static final String TYPE_JAVA_LANG_VOID = "Ljava/lang/Void;";
   public static final String NAME_JAVA_LANG_BOOLEAN = "java/lang/Boolean";
@@ -362,6 +365,8 @@ public class ClassConstants {
   public static final String METHOD_NAME_METHOD_INVOKE = "invoke";
   public static final String METHOD_TYPE_METHOD_INVOKE =
       "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;";
+  public static final String METHOD_NAME_CONSTANT_BOOTSTRAPS_INVOKE = "invoke";
+  public static final String METHOD_NAME_CLASS_DESC_OF = "of";
   public static final String METHOD_NAME_CONSTRUCTOR_NEW_INSTANCE = "newInstance";
   public static final String METHOD_TYPE_CONSTRUCTOR_NEW_INSTANCE =
       "([Ljava/lang/Object;)Ljava/lang/Object;";

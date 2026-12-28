@@ -43,6 +43,8 @@ import proguard.classfile.ProgramField;
 import proguard.classfile.ProgramMethod;
 import proguard.classfile.TypeConstants;
 import proguard.classfile.attribute.Attribute;
+import proguard.classfile.attribute.BootstrapMethodInfo;
+import proguard.classfile.attribute.BootstrapMethodsAttribute;
 import proguard.classfile.attribute.CodeAttribute;
 import proguard.classfile.attribute.EnclosingMethodAttribute;
 import proguard.classfile.attribute.InnerClassesAttribute;
@@ -67,6 +69,7 @@ import proguard.classfile.attribute.annotation.ParameterAnnotationsAttribute;
 import proguard.classfile.attribute.annotation.visitor.AnnotationVisitor;
 import proguard.classfile.attribute.annotation.visitor.ElementValueVisitor;
 import proguard.classfile.attribute.visitor.AttributeVisitor;
+import proguard.classfile.attribute.visitor.BootstrapMethodInfoVisitor;
 import proguard.classfile.attribute.visitor.InnerClassesInfoVisitor;
 import proguard.classfile.attribute.visitor.LocalVariableInfoVisitor;
 import proguard.classfile.attribute.visitor.LocalVariableTypeInfoVisitor;
@@ -135,6 +138,9 @@ import proguard.classfile.visitor.MemberVisitor;
  * <p>The classpools are searched by keys and not by Clazz.getName(), so after obfuscation make sure
  * to pass a ClassPool.refreshedCopy() to this class.
  *
+ * <p>String constant pool entries that specify the class of a constant <code>ClassDesc</code>, e.g.
+ * in a switch with enum constants as labels, get direct references to the corresponding classes.
+ *
  * <p>All Kotlin metadata elements get references to their corresponding Java implementation
  * elements.
  *
@@ -149,6 +155,7 @@ public class ClassReferenceInitializer
         MemberVisitor,
         ConstantVisitor,
         AttributeVisitor,
+        BootstrapMethodInfoVisitor,
         RecordComponentInfoVisitor,
         LocalVariableInfoVisitor,
         LocalVariableTypeInfoVisitor,
@@ -457,6 +464,13 @@ public class ClassReferenceInitializer
   public void visitAnyAttribute(Clazz clazz, Attribute attribute) {}
 
   @Override
+  public void visitBootstrapMethodsAttribute(
+      Clazz clazz, BootstrapMethodsAttribute bootstrapMethodsAttribute) {
+    // Initialize the bootstrap methods.
+    bootstrapMethodsAttribute.bootstrapMethodEntriesAccept(clazz, this);
+  }
+
+  @Override
   public void visitRecordAttribute(Clazz clazz, RecordAttribute recordAttributeAttribute) {
     recordAttributeAttribute.componentsAccept(clazz, this);
   }
@@ -574,6 +588,35 @@ public class ClassReferenceInitializer
       Clazz clazz, Method method, AnnotationDefaultAttribute annotationDefaultAttribute) {
     // Initialize the annotation.
     annotationDefaultAttribute.defaultValueAccept(clazz, this);
+  }
+
+  // Implementations for BootstrapMethodInfoVisitor.
+
+  @Override
+  public void visitBootstrapMethodInfo(Clazz clazz, BootstrapMethodInfo bootstrapMethodInfo) {
+    // Is it a constant ClassDesc.of("SomeClass")? The Java compiler creates such constants for
+    // enum constants as switch labels, if the selector isn't of the enum type itself.
+    ProgramClass programClass = (ProgramClass) clazz;
+    int[] arguments = bootstrapMethodInfo.u2methodArguments;
+
+    if (bootstrapMethodInfo.u2methodArgumentCount == 2
+        && isMethodHandle(
+            programClass,
+            bootstrapMethodInfo.u2methodHandleIndex,
+            ClassConstants.NAME_JAVA_LANG_INVOKE_CONSTANT_BOOTSTRAPS,
+            ClassConstants.METHOD_NAME_CONSTANT_BOOTSTRAPS_INVOKE)
+        && isMethodHandle(
+            programClass,
+            arguments[0],
+            ClassConstants.NAME_JAVA_LANG_CONSTANT_CLASS_DESC,
+            ClassConstants.METHOD_NAME_CLASS_DESC_OF)
+        && programClass.getConstant(arguments[1]) instanceof StringConstant) {
+      StringConstant stringConstant = (StringConstant) programClass.getConstant(arguments[1]);
+
+      // Don't report a missing class, since it is only looked up when the switch is executed.
+      stringConstant.referencedClass =
+          findClass(clazz, ClassUtil.internalClassName(stringConstant.getString(clazz)), false);
+    }
   }
 
   // Implementations for RecordComponentInfoVisitor.
@@ -1306,6 +1349,21 @@ public class ClassReferenceInitializer
     }
 
     return clazz;
+  }
+
+  /** Returns whether the specified constant pool entry is a handle of a method with this name. */
+  private boolean isMethodHandle(
+      ProgramClass programClass, int constantIndex, String className, String name) {
+    Constant constant = programClass.getConstant(constantIndex);
+
+    if (!(constant instanceof MethodHandleConstant)) {
+      return false;
+    }
+
+    MethodHandleConstant methodHandleConstant = (MethodHandleConstant) constant;
+
+    return className.equals(methodHandleConstant.getClassName(programClass))
+        && name.equals(methodHandleConstant.getName(programClass));
   }
 
   /**
